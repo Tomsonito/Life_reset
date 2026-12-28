@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Восхождение</title>
+<meta name="claude:search" content="Личный трекер привычек для телефона: задания дня с нормой, которая растёт понемногу, гора на 12 недель, герой с пятью обликами, опыт, уровни, серия со щитами и боссы недели. Отметки хранятся в браузере. Habit tracker with RPG progress.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#08161d">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Восхождение">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="icon" href="img/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<main class="app" id="app">
+<section class="view on" id="today"><div class="scene" id="scene"></div><div class="sheet" id="sheet"></div></section>
+<section class="view" id="path"></section>
+<section class="view" id="me"></section>
+<nav aria-label="Экраны" id="nav">
+<button data-v="today" class="on"><svg viewBox="0 0 24 24"><path d="M3 18h18M6 18a6 6 0 0 1 12 0M12 5v3M4.5 9.5l2 1.6M19.5 9.5l-2 1.6"/></svg>Сегодня</button>
+<button data-v="path"><svg viewBox="0 0 24 24"><path d="M2 20 9 7l4 7 2-3 7 9zM9 7V3l4 1.5L9 6"/></svg>Путь</button>
+<button data-v="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4 21c.5-5 4-7 8-7s7.500 2 8 7"/></svg>Герой</button></nav>
+<div id="panel" role="dialog" aria-modal="true" aria-labelledby="ph" hidden></div>
+<div id="fin" role="dialog" aria-modal="true" aria-labelledby="ft"></div>
+<p id="toast" role="status"></p>
+</main>
+<script type="module" src="js/app.js"></script>
+</body></html>
