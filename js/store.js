@@ -10,7 +10,7 @@ export const wipe = () => { try { localStorage.removeItem(KEY); localStorage.rem
 export const persist = () => navigator.storage?.persist?.().catch(() => {});
 
 export async function backup(state, menu, day) { // true = сохранено, false = человек отменил
-  const file = new File([JSON.stringify({ app: 'voshozhdenie', v: 1, state, menu })], `voshozhdenie-${day}.json`, { type: 'application/json' });
+  const file = new File([JSON.stringify({ app: 'voshozhdenie', v: 1, state, menu })], `life-reset-${day}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); return true;
 }

@@ -243,7 +243,7 @@ const n = (id, a, b, v = '', step = 1) => `<input id="${id}" type="number" input
 const sw = (id, on) => `<input id="${id}" type="checkbox" role="switch" ${on ? 'checked' : ''}>`;
 function welcome() {
   A.sky(app, 20);
-  panel('Восхождение', `<p class="lead">Каждый день несколько задач. Норма растёт понемногу и только когда получается. Гора берётся за 12 недель, за ней следующая.</p><form id="wf" novalidate>
+  panel('Life Reset', `<p class="lead">Каждый день несколько задач. Норма растёт понемногу и только когда получается. Гора берётся за 12 недель, за ней следующая.</p><form id="wf" novalidate>
 <fieldset><legend>О вас</legend>${field('fh', 'Рост, см', '', n('fh', 120, 230))}${field('fw', 'Вес, кг', '', n('fw', 35, 250, '', .1))}${field('fa', 'Возраст', '', n('fa', 18, 90))}${field('fg', 'Цель', '', '<select id="fg"><option value="fit">Форма</option><option value="definition">Рельеф</option><option value="gain">Набрать вес</option><option value="lose">Сбросить вес</option></select>')}${field('fp', 'Отжиманий подряд', 'от пола, не до отказа', n('fp', 0, 200))}${field('fd', 'Гантель, кг', '0, если гантелей нет', n('fd', 0, 60, 0, .5))}${field('fs', 'Беречь плечо', 'нагрузка мягче, без рискованных вариантов', sw('fs', false))}</fieldset>
 <fieldset><legend>Сейчас и цель</legend>${field('fk', 'Встаю сейчас в', '', '<input id="fk" type="time" value="08:30">')}${field('fq', 'Хочу вставать в', 'сдвиг по 15 минут за неделю', '<input id="fq" type="time" value="07:00">')}${field('fl', 'Воды в день, л', 'сколько пьёте сейчас', n('fl', .5, 3, 1, .25))}</fieldset>
 <fieldset><legend>Привычки</legend>${C.CHOOSABLE.map(h => field('h-' + h, C.HABITS[h].name, h === 'learning' ? 'начнётся с третьей недели' : '', sw('h-' + h, true))).join('')}</fieldset>
