@@ -75,7 +75,7 @@ function drawToday(p) {
     h += `<p class="boss"><span>${E.isCamp(w) ? '<b>Привал</b>, лёгкая неделя' : `${E.seasonWeek(w) === 12 ? 'Главный босс' : 'Босс недели'}: <b>${A.weekName(w)}</b>`}</span><span role="img" aria-label="Засчитано ${hits} из ${C.XP.bossHits} дней">${Array.from({ length: C.XP.bossHits }, (_, i) => `<i class="${i < hits ? 'h' : ''}"></i>`).join('')}</span></p>`;
     h += notices();
     const y = E.addDays(today, -1);
-    if (st.days[y] && (day === y || !E.full(st.days[y]))) h += `<div class="seg"><button data-a="day" data-k="${y}" class="${day === y ? 'on' : ''}" aria-pressed="${day === y}">Вчера</button><button data-a="day" data-k="${today}" class="${day === today ? 'on' : ''}" aria-pressed="${day === today}">Сегодня</button></div>`;
+    if (st.days[y]) h += `<div class="seg"><button data-a="day" data-k="${y}" class="${day === y ? 'on' : ''}" aria-pressed="${day === y}">Вчера</button><button data-a="day" data-k="${today}" class="${day === today ? 'on' : ''}" aria-pressed="${day === today}">Сегодня</button></div>`;
     h += d ? d.t.map(t => row(t, d)).join('') : '';
     h += `<p class="note">День ${p}, неделя ${E.seasonWeek(w)} из 12. Записывайте, сколько вышло на самом деле: часть тоже приносит опыт. Чтобы день был засчитан, начните хотя бы половину задач.</p><button class="btn q" style="margin-top:14px" data-a="guide">Растяжка и техника упражнений</button>`;
   }
@@ -86,8 +86,8 @@ const pct = v => Math.max(1, Math.min(99, Math.round(v * 100))) + '%';
 function did(t, d) { // что показать под названием, когда задание начато
   const v = d.m[t.h] || 0; if (!v) return '';
   if (E.target(t)) { const a = E.amount(d, t), g = E.target(t); return `${num(a)} из ${num(g)} ${UNIT[t.h]}${a > g ? ', больше нормы' : ''}`; }
-  if (t.ex) { const i = t.ex.findIndex(isPush), e = t.ex[i]; return v === 1 ? 'сделано полностью' : e && E.exDone(d, t, i) ? `отжимания ${E.exDone(d, t, i)} из ${E.exTotal(e)}, всего ${pct(v)}` : `сделано ${pct(v)}`; }
-  return v < 1 ? 'сделан минимум' : '';
+  if (t.ex) { const i = t.ex.findIndex(isPush), e = t.ex[i]; const all = t.ex.length; return v === 1 ? (t.h === 'strength' && e ? `отжимания ${E.exDone(d, t, i)} из ${E.exTotal(e)}, все ${all} ${pl(all, 'упражнение', 'упражнения', 'упражнений')}` : 'сделано полностью') : e && E.exDone(d, t, i) ? `отжимания ${E.exDone(d, t, i)} из ${E.exTotal(e)}, всего ${pct(v)}` : `сделано ${pct(v)}`; }
+  return v < 1 ? 'сделан минимум' : 'сделано';
 }
 function row(t, d) {
   const [a, b] = text(t, d), v = d.m[t.h] || 0, c = v === 1 ? 'done' : v ? 'half' : '';
@@ -142,7 +142,10 @@ function celebrate(b, closed, d) {
     }, 700);
   } else if (L.length) toast(L.join('. '));
 }
-let tt; const toast = s => { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3200); };
+let tt; const toast = (s, undo) => { $('toast').textContent = s; if (undo) $('toast').insertAdjacentHTML('beforeend', '<button data-a="undo">Вернуть</button>'); $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), undo ? 6000 : 3200); };
+let lost = null; // снятая отметка вместе с числами, чтобы случайное нажатие можно было отменить
+const keep = h => { const d = cur(); lost = { day, h, was: JSON.stringify([d.m, d.q, d.n, d.r, d.ex]) }; };
+function unmark(h) { keep(h); change(h, 0); toast('Отметка снята', true); }
 let ac; function chime(f = 660) {
   if (!st?.settings.sound) return;
   try { ac ??= new AudioContext(); const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.setValueAtTime(f, t); o.frequency.setValueAtTime(f * 1.335, t + .09); g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .45); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .5); } catch { /* звук необязателен */ }
@@ -309,10 +312,11 @@ function runDemo(N) {
 const act = {
   day: e => { day = e.dataset.k; draw(); },
   open: e => openTask(e.dataset.h),
-  tick: e => { const h = e.dataset.h, d = cur(), t = d.t.find(x => x.h === h); if (h === 'water' && d.m.water !== 1) put(h, E.amount(d, t) + .25, e); else change(h, d.m[h] === 1 ? 0 : 1, e); },
+  tick: e => { const h = e.dataset.h, d = cur(), t = d.t.find(x => x.h === h); if (h === 'water' && d.m.water !== 1) put(h, E.amount(d, t) + .25, e); else if (d.m[h] === 1) unmark(h); else { const part = d.m[h]; keep(h); change(h, 1, e); if (part) toast('Отмечено полностью', true); } },
+  undo: () => { const d = st.days[lost?.day]; $('toast').classList.remove('on'); if (!d || !E.canMark(st, lost.day, today)) return; const v = JSON.parse(lost.was); ['m', 'q', 'n', 'r', 'ex'].forEach((k, i) => { if (v[i] == null) delete d[k]; else d[k] = v[i]; }); E.mark(st, lost.day, lost.h, d.m[lost.h], today); lost = null; commit(); if (!$('panel').hidden && openH) openTask(openH, true); },
   amt: e => { const d = cur(); put(openH, E.amount(d, d.t.find(x => x.h === openH)) + +e.dataset.d); openTask(openH, true); },
   rep: e => { const i = +e.closest('.did').dataset.i, d = cur(); putRep(i, E.exDone(d, d.t.find(x => x.h === openH), i) + +e.dataset.d); },
-  set: e => { const v = +e.dataset.v; change(openH, v); v ? closePanel() : openTask(openH, true); },
+  set: e => { const v = +e.dataset.v; if (v) change(openH, v); else unmark(openH); v ? closePanel() : openTask(openH, true); },
   ex: e => { const d = cur(), t = d.t.find(x => x.h === openH), i = +e.dataset.i, all = E.exTotal(t.ex[i]); putRep(i, E.exDone(d, t, i) >= all ? 0 : all); },
   pain: () => { const d = cur(); E.setPain(st, day, !d.pain); commit(); openTask(openH, true); },
   hard: () => { const d = cur(); if (d.hard) delete d.hard; else d.hard = true; commit(); openTask(openH, true); },

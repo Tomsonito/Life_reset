@@ -116,6 +116,6 @@ fieldset{border:0;padding:0;margin:0 0 22px}legend{font:800 28px/1 var(--num);pa
 #fin .btn{background:#0b1d26;color:var(--ink);margin:22px auto 0;width:auto;padding:0 32px;min-height:56px}
 .rays{transform-origin:195px 150px;animation:spin 60s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
 #toast{position:absolute;z-index:9;left:16px;right:16px;bottom:calc(92px + var(--bot));background:var(--ink);color:#0b1d26;border-radius:16px;padding:12px 16px;text-align:center;font-weight:600;transform:translateY(160px);opacity:0;pointer-events:none;transition:transform .4s var(--out),opacity .3s}
-#toast.on{transform:none;opacity:1}
+#toast.on{transform:none;opacity:1;pointer-events:auto}#toast button{min-height:44px;margin:-10px -6px -10px 8px;padding:0 10px;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:700px) and (min-height:700px){body{display:grid;place-items:center}.app{width:420px;height:min(880px,calc(100vh - 40px));border-radius:44px;box-shadow:0 0 0 1px #24414a}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
