@@ -43,13 +43,15 @@ const ladder = (list, k) => { // k = ступень после первого с
   return { v: list[Math.floor(i / C.STEPS.length)], n: C.STEPS[i % C.STEPS.length] };
 };
 const PLANK_STEPS = [30, 35, 40, 45, 50, 55, 60];
-function pushLines(s, r, light) {
-  const k = r + s.profile.pushOffset;
+export const pushLevel = (s, st) => Math.max(C.FLOORS.pushLadder, st.strength + s.profile.pushOffset + (st.push || 0));
+function pushLines(s, r, light, push) {
+  const k = pushLevel(s, { strength: r, push });
+  if (k < 0) return [['incline', 2, 6 + k]]; // ниже первой ступени: 5, 4, 3 повтора
   if (k < 9) return (light ? STRENGTH_LIGHT[Math.floor(k / 3)] : STRENGTH[k]).filter(e => e[0] === 'incline' || e[0] === 'pushup');
   const { v, n } = ladder(variants(C.PUSH_VARIANTS, s), k - 9);
   return [[v, ...(light ? C.LIGHT_SETS : n)]];
 }
-export function strengthFor(s, r, light, p = s.p) {
+export function strengthFor(s, r, light, p = s.p, push = 0) {
   let ex;
   if (r < 9) ex = (light ? STRENGTH_LIGHT[Math.floor(r / 3)] : STRENGTH[r]).map(e => [...e]);
   else {
@@ -61,7 +63,7 @@ export function strengthFor(s, r, light, p = s.p) {
   }
   const at = ex.findIndex(e => e[0] === 'incline' || e[0].startsWith('pushup'));
   ex = ex.filter(e => e[0] !== 'incline' && !e[0].startsWith('pushup'));
-  ex.splice(at, 0, ...pushLines(s, r, light));
+  ex.splice(at, 0, ...pushLines(s, r, light, push));
   if (!s.profile.dumbbell) ex = ex.map(e => (e[0] === 'row' ? ['scapula', 5, 10, 'h'] : e[0] === 'rdl' ? ['bridge', 4, 20, 'h'] : e[0] === 'goblet' ? ['squat', ...e.slice(1)] : e[0] === 'gobletslow' ? ['squatslow', ...e.slice(1)] : e));
   if (s.noPush) { // болело две силовые подряд: неделя без отжиманий, затем от стены
     const wall = p > s.noPush;
@@ -80,9 +82,9 @@ export function cardioFor(r, light, second, three) {
   if (light) m = Math.round(m * 0.7);
   return { warm: 5, iv: [['r', m]], cool: 5 };
 }
-export const learningFor = r => (r < 9 ? C.LEARNING[r] : Math.min(C.CAPS.learning, 25 + 5 * Math.floor((r - 6) / 3)));
+export const learningFor = r => (r < 0 ? C.FLOORS.learning : r < 9 ? C.LEARNING[r] : Math.min(C.CAPS.learning, 25 + 5 * Math.floor((r - 6) / 3)));
 export const sleepFor = (s, r) => { const a = toMin(s.profile.wake), g = Math.min(a, toMin(s.profile.wakeGoal)), w = Math.max(g, a - 15 * r); return { wake: toTime(w), bed: toTime(w - C.CAPS.sleepHours * 60) }; };
-export const waterFor = (s, r) => Math.max(s.profile.water, Math.min(C.CAPS.water, s.profile.water + 0.25 * r));
+export const waterFor = (s, r) => r < 0 ? Math.max(Math.min(C.FLOORS.water, s.profile.water), s.profile.water + 0.25 * r) : Math.max(s.profile.water, Math.min(C.CAPS.water, s.profile.water + 0.25 * r));
 export const foodFor = r => (r < 2 ? 0 : r < 3 ? 1 : 2);
 
 export function tasksFor(s, p, date, steps) {
@@ -92,7 +94,7 @@ export function tasksFor(s, p, date, steps) {
   if (on('sleep')) T.push({ h: 'sleep', ...sleepFor(s, steps.sleep) });
   if (on('water')) T.push({ h: 'water', l: waterFor(s, steps.water) });
   if (on('strength') && strengthDays.includes(dow)) {
-    let ex = strengthFor(s, steps.strength, light, p);
+    let ex = strengthFor(s, steps.strength, light, p, steps.push);
     if (keep) ex = ex.map(e => (e[0] === 'rot' ? e : [e[0], 1, ...e.slice(2)]));
     T.push({ h: 'strength', ex, light: light || undefined, test: (p - 1) % 84 >= 77 && dow === strengthDays.at(-1) || undefined });
   }
@@ -102,6 +104,39 @@ export function tasksFor(s, p, date, steps) {
   if (on('learning') && w + 1 >= C.LEARNING_FROM_WEEK) T.push({ h: 'learning', min: learningFor(steps.learning) });
   if (on('review')) T.push({ h: 'review', min: 2 });
   return T;
+}
+
+// ---------- сколько сделано на самом деле: числа вместо галочки
+export const cardioTotal = t => t.walk || t.warm + t.cool + t.iv.reduce((a, i) => a + i[1], 0);
+export const target = t => (t.h === 'water' ? t.l : t.h === 'cardio' ? (t.walk || t.iv ? cardioTotal(t) : null) : t.h === 'learning' ? t.min : t.h === 'food' && t.stage ? C.MEALS : null);
+export const amount = (d, t) => (t.h === 'water' ? d.q : d.n?.[t.h]) ?? (d.m[t.h] || 0) * (target(t) || 0);
+export const exTotal = e => (e[3] === 'h' ? e[1] : e[1] * e[2]); // удержания считаются подходами, остальное повторами
+export const exDone = (d, t, i) => { // ex: отметки первой версии сайта
+  const c = t.ex[i][0]; if (d.r?.[t.h + ':' + c] != null) return d.r[t.h + ':' + c];
+  return d.ex?.[t.h + i] || (!hasParts(d, t.h) && d.m[t.h] === 1) ? exTotal(t.ex[i]) : 0;
+};
+const hasParts = (d, h) => [d.r, d.ex].some(o => o && Object.keys(o).some(k => k.startsWith(h)));
+const exShare = (d, t, f = () => true) => { const q = t.ex.map((e, i) => [e, i]).filter(([e]) => f(e)); return q.length ? q.reduce((a, [e, i]) => a + Math.min(1, exDone(d, t, i) / exTotal(e)), 0) / q.length : null; };
+export const isPush = e => /^(pushup|incline|wall)/.test(e[0]);
+const pushShare = d => { const t = d.t.find(x => x.h === 'strength' && x.ex); if (!t || !d.m.strength) return null; if (!hasParts(d, 'strength')) return d.m.strength; return exShare(d, t, isPush); };
+export function setAmount(s, k, h, v, today) {
+  const d = s.days[k], t = d?.t.find(x => x.h === h), g = t && target(t); if (!g || !canMark(s, k, today)) return false;
+  v = Math.max(0, Math.min(g * 5, Math.round(v * 100) / 100)) || 0;
+  if (h === 'water') d.q = v; else (d.n ??= {})[h] = v;
+  return mark(s, k, h, Math.min(1, v / g), today);
+}
+export function setReps(s, k, h, i, v, today) {
+  const d = s.days[k], t = d?.t.find(x => x.h === h); if (!t?.ex?.[i] || !canMark(s, k, today)) return false;
+  const all = t.ex.map((_, n) => exDone(d, t, n)); all[i] = Math.max(0, Math.min(exTotal(t.ex[i]) * 5, Math.round(v))) || 0;
+  d.r ??= {}; t.ex.forEach((e, n) => { d.r[h + ':' + e[0]] = all[n]; }); dropEx(d, h);
+  return mark(s, k, h, exShare(d, t), today);
+}
+const dropEx = (d, h) => { if (d.ex) for (const k in d.ex) if (k.startsWith(h)) delete d.ex[k]; };
+export function setWhole(s, k, h, v, today) { // галочка целиком, минимум или снятие отметки
+  const d = s.days[k]; if (!mark(s, k, h, v, today)) return false;
+  dropEx(d, h); if (d.r) for (const c in d.r) if (c.startsWith(h + ':')) delete d.r[c];
+  if (d.n) delete d.n[h]; if (h === 'water') { const t = d.t.find(x => x.h === h); d.q = v * t.l; }
+  return true;
 }
 
 // ---------- неделя: каждая привычка меняется сама по себе
@@ -121,10 +156,25 @@ function nextSteps(s, w) {
   for (const h of Object.keys(out)) {
     const sc = weekScore(s, h, span); if (sc == null) continue;
     const stop = C.BODY.includes(h) && ds.some(d => d.pain || d.hard);
+    const own = ds.filter(d => d.m[h] > 0), cap = own.reduce((a, d) => a + d.m[h], 0) / (own.length || 1);
+    if (C.FIT.includes(h) && own.length >= 2 && cap < C.GROW.fit) { out[h] = fit(s, h, out[h], cap); continue; }
     if (sc >= C.GROW.up && !stop) out[h]++;
     else if (sc < C.GROW.hold && !away) out[h] = Math.max(h === 'cardio' ? Math.min(0, s.weeks[0].steps.cardio) : 0, out[h] - 1);
   }
+  fitPush(s, ds, prev.steps, out);
   return clamp(s, out);
+}
+const normOf = (s, h, r) => (h === 'water' ? waterFor(s, r) : h === 'learning' ? learningFor(r) : cardioTotal(cardioFor(r, false, true)));
+function fit(s, h, r, cap) { // самая большая норма, от которой сделанное составит хотя бы 80%
+  const goal = normOf(s, h, r) * cap / C.GROW.up + 1e-9, low = h === 'cardio' ? Math.min(0, s.weeks[0].steps.cardio) : -12; let best = r;
+  for (let i = r - 1; i >= low && normOf(s, h, best) > goal; i--) if (normOf(s, h, i) < normOf(s, h, best)) best = i;
+  return best;
+}
+function fitPush(s, ds, old, out) { // отжимания подстраиваются отдельно от остальной силовой
+  const v = ds.map(pushShare).filter(x => x != null); if (v.length < 2) return;
+  const a = v.reduce((x, y) => x + y, 0) / v.length; if (a >= C.GROW.up) return;
+  const k = pushLevel(s, old), next = Math.max(C.FLOORS.pushLadder, a >= C.GROW.fit ? Math.min(k, pushLevel(s, out)) : k - (a < 0.4 ? 2 : 1));
+  out.push = next - out.strength - s.profile.pushOffset;
 }
 const clamp = (s, o) => { // не копить ступени выше потолка, иначе шаг назад не будет заметен
   const top = { sleep: Math.ceil(Math.max(0, toMin(s.profile.wake) - toMin(s.profile.wakeGoal)) / 15), water: Math.ceil(Math.max(0, C.CAPS.water - s.profile.water) / 0.25), food: 3, learning: 18, cardio: 8 + LONG.length - 1, strength: 9 + C.PUSH_VARIANTS.length * 9 };
@@ -151,7 +201,7 @@ export function advance(s, today) {
   }
   comeBack(s, today);
   const old = addDays(today, -120); // старые дни храним коротко
-  for (const [d, x] of Object.entries(s.days)) { if (d >= old) break; if (!x.z) { x.t = x.t.map(t => ({ h: t.h })); delete x.ex; delete x.q; x.z = 1; } }
+  for (const [d, x] of Object.entries(s.days)) { if (d >= old) break; if (!x.z) { x.t = x.t.map(t => ({ h: t.h })); delete x.ex; delete x.q; delete x.r; delete x.n; x.z = 1; } }
   return s;
 }
 export function lastMarked(s, before) { let r = null; for (const k in s.days) if (k < before && any(s.days[k]) && (!r || k > r)) r = k; return r; }
@@ -167,7 +217,7 @@ function comeBack(s, today) {
 }
 export function applyTest(s, max, today) { // новый замер после долгого перерыва
   s.needTest = false; s.profile.pushups = max; s.profile.pushOffset = pushStart(max);
-  const st = steps(s); st.strength = 0; st.cardio = Math.min(st.cardio, 1);
+  const st = steps(s); st.strength = 0; st.push = 0; st.cardio = Math.min(st.cardio, 1);
   refresh(s, today);
 }
 export function refresh(s, k) { // пересчитать задачи дня, отметки остаются
@@ -175,7 +225,9 @@ export function refresh(s, k) { // пересчитать задачи дня, �
   d.t = tasksFor(s, d.p, k, s.weeks[weekOf(d.p)].steps);
   for (const h in d.m) if (!d.t.some(t => t.h === h)) delete d.m[h];
   delete d.ex;
+  for (const t of d.t) { const g = target(t); if (!(t.h in d.m)) continue; if (g && amountKnown(d, t.h)) d.m[t.h] = Math.min(1, amount(d, t) / g); else if (t.ex && hasParts(d, t.h)) d.m[t.h] = exShare(d, t); if (!d.m[t.h]) delete d.m[t.h]; }
 }
+const amountKnown = (d, h) => (h === 'water' ? d.q : d.n?.[h]) != null;
 
 // ---------- отметки
 export const canMark = (s, k, today) => !!s.days[k] && diff(today, k) >= 0 && diff(today, k) <= 1;
@@ -195,9 +247,13 @@ export function setPain(s, k, on) {
   d.pain = true;
   const prev = Object.keys(s.days).filter(x => x < k && s.days[x].t.some(t => t.h === 'strength')).sort().at(-1);
   if (prev && s.days[prev].pain) { s.noPush = d.p + 7; s.noPushFrom = k; }
+  const moved = {};
   for (const t of d.t) if (t.h === 'strength') {
+    for (const e of t.ex) if (isPush(e) && d.r?.['strength:' + e[0]] != null) { moved['strength:' + (EASIER[e[0]] || 'incline')] = d.r['strength:' + e[0]]; delete d.r['strength:' + e[0]]; }
+    if (d.r) Object.assign(d.r, moved);
     t.ex = t.ex.filter(e => !(s.noPush && (e[0].startsWith('pushup') || e[0] === 'incline')))
       .map(e => (e[0].startsWith('pushup') || e[0] === 'incline' ? [EASIER[e[0]] || 'incline', Math.min(2, e[1]), Math.min(8, e[2])] : e));
+    if (d.m.strength && hasParts(d, 'strength')) { d.m.strength = exShare(d, t); if (!d.m.strength) delete d.m.strength; }
   }
 }
 export const clearNoPush = s => { s.noPush = null; delete s.noPushFrom; };

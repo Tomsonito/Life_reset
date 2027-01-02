@@ -18,15 +18,18 @@ let st = S.load(), menu = S.loadMenu(), demo = 0, today = E.dayKey(), day = toda
 
 // ---------- тексты заданий
 const setText = e => `${e[1]} × ${e[2]}${e[3] === 'h' ? ' с' : ''}`;
-const isPush = e => /^(pushup|incline|wall)/.test(e[0]);
+const isPush = E.isPush;
 const runMin = t => t.iv.reduce((a, i) => a + (i[0] === 'r' ? i[1] : 0), 0);
-const total = t => t.walk || t.warm + t.cool + t.iv.reduce((a, i) => a + i[1], 0);
+const total = E.cardioTotal;
+const UNIT = { water: 'л', cardio: 'мин', learning: 'мин', food: 'приёма с белком' };
+const CHIPS = { water: [.25, .5], cardio: [5, 10], learning: [5, 10], food: [1] };
+const STEP = { water: .25, cardio: 1, learning: 1, food: 1 };
 const cardioName = t => (t.walk ? `Ходьба ${t.walk} минут` : t.iv.length === 1 ? `Бег ${t.iv[0][1]} минут` : `Бег с шагом, ${num(total(t))} мин`);
 const ivText = t => { const r = t.iv.filter(i => i[0] === 'r').map(i => i[1]), same = r.every(x => x === r[0]); return same ? `${r.length} × ${num(r[0])} мин бега, между ними шаг ${num(t.iv[1][1])} мин` : 'бег ' + r.map(num).join(', ') + ' мин, между ними шаг'; };
 function text(t, d) {
   switch (t.h) {
     case 'sleep': return [`Подъём до ${t.wake}`, `лечь до ${t.bed}`];
-    case 'water': return [`Вода ${num(t.l)} л`, d.q ? `выпито ${num(d.q)} л` : 'нажатие добавляет 250 мл'];
+    case 'water': return [`Вода ${num(t.l)} л`, 'нажатие добавляет 250 мл'];
     case 'strength': { const p = t.ex.find(isPush); return [t.light ? 'Лёгкая силовая' : 'Силовая', (p ? `отжимания ${setText(p)}, ` : '') + `всего ${t.ex.length} ${pl(t.ex.length, 'упражнение', 'упражнения', 'упражнений')}`]; }
     case 'warmup': return ['Разминка плеч и спины', '5 минут, два упражнения'];
     case 'cardio': return [cardioName(t), t.walk ? 'темп, при котором можно говорить' : t.iv.length === 1 ? 'плюс по 5 минут шага до и после' : ivText(t)];
@@ -73,15 +76,22 @@ function drawToday(p) {
     const y = E.addDays(today, -1);
     if (st.days[y] && (day === y || !E.full(st.days[y]))) h += `<div class="seg"><button data-a="day" data-k="${y}" class="${day === y ? 'on' : ''}" aria-pressed="${day === y}">Вчера</button><button data-a="day" data-k="${today}" class="${day === today ? 'on' : ''}" aria-pressed="${day === today}">Сегодня</button></div>`;
     h += d ? d.t.map(t => row(t, d)).join('') : '';
-    h += `<p class="note">День ${p}, неделя ${E.seasonWeek(w)} из 12. Чтобы день был засчитан, хватит половины задач, пусть и в минимальном виде.</p>`;
+    h += `<p class="note">День ${p}, неделя ${E.seasonWeek(w)} из 12. Записывайте, сколько вышло на самом деле: часть тоже приносит опыт. Чтобы день был засчитан, начните хотя бы половину задач.</p>`;
   }
   $('sheet').innerHTML = h;
 }
-const part = (t, d) => (t.h === 'water' ? Math.max(d.m.water === 1 ? 1 : 0, Math.min(1, (d.q || 0) / t.l)) : d.m[t.h] || 0);
+const part = (t, d) => d.m[t.h] || 0;
+const pct = v => Math.max(1, Math.min(99, Math.round(v * 100))) + '%';
+function did(t, d) { // что показать под названием, когда задание начато
+  const v = d.m[t.h] || 0; if (!v) return '';
+  if (E.target(t)) { const a = E.amount(d, t), g = E.target(t); return `${num(a)} из ${num(g)} ${UNIT[t.h]}${a > g ? ', больше нормы' : ''}`; }
+  if (t.ex) { const i = t.ex.findIndex(isPush), e = t.ex[i]; return v === 1 ? 'сделано полностью' : e && E.exDone(d, t, i) ? `отжимания ${E.exDone(d, t, i)} из ${E.exTotal(e)}, всего ${pct(v)}` : `сделано ${pct(v)}`; }
+  return v < 1 ? 'сделан минимум' : '';
+}
 function row(t, d) {
   const [a, b] = text(t, d), v = d.m[t.h] || 0, c = v === 1 ? 'done' : v ? 'half' : '';
-  const say = t.h === 'water' && v < 1 ? 'Добавить 250 мл' : v ? 'Снять отметку: ' + a : 'Отметить: ' + a;
-  return `<div class="t ${c}" id="t-${t.h}"><i class="f" style="transform:scaleX(${part(t, d)})"></i><button class="go" data-a="open" data-h="${t.h}">${icon(t.h)}<span><b>${esc(a)}</b><em>${v && v < 1 && t.h !== 'water' ? 'сделан минимум' : esc(b)}</em></span></button><button class="ck" data-a="tick" data-h="${t.h}" aria-label="${esc(say)}" aria-pressed="${v === 1}"><span>${tick}</span></button></div>`;
+  const say = t.h === 'water' && v < 1 ? 'Добавить 250 мл' : v === 1 ? 'Снять отметку: ' + a : 'Отметить полностью: ' + a;
+  return `<div class="t ${c}" id="t-${t.h}"><i class="f" style="transform:scaleX(${part(t, d)})"></i><button class="go" data-a="open" data-h="${t.h}">${icon(t.h)}<span><b>${esc(a)}</b><em>${esc(did(t, d) || b)}</em></span></button><button class="ck" data-a="tick" data-h="${t.h}" aria-label="${esc(say)}" aria-pressed="${v === 1}"><span style="--p:${v * 100}%">${tick}</span></button></div>`;
 }
 const missed = () => { const l = E.lastMarked(st, today); return l ? E.diff(today, l) - 1 : 0; };
 function notices() {
@@ -100,13 +110,13 @@ function pauseCard() {
 
 // ---------- отметки и праздники
 let fresh = null;
-function change(h, v, el) {
-  const d = cur(), before = R, wasFull = E.full(d);
-  if (!E.mark(st, day, h, v, today)) return;
+function change(h, v, el, put = () => E.setWhole(st, day, h, v, today)) { // put записывает отметку, v это её доля
+  const d = cur(), before = R, wasFull = E.full(d), was = d.m[h] || 0;
+  if (!put()) return; v = d.m[h] || 0;
   const t = d.t.find(x => x.h === h); commit();
   const e = $('t-' + h); if (v) e?.classList.add('pop');
-  if (v && el && !$('panel').childElementCount) fly(e, '+' + Math.round(E.taskXp(d, v)));
-  if (v) { chime(); celebrate(before, !wasFull && E.full(d) && !d.f, d); }
+  if (v > was && el && !$('panel').childElementCount) fly(e, '+' + Math.round(E.taskXp(d, v - was)));
+  if (v) { if (v === 1 || el) chime(); celebrate(before, !wasFull && E.full(d) && !d.f, d); }
   return t;
 }
 function fly(e, s) {
@@ -144,35 +154,40 @@ function panel(title, html, close = true) {
   $('panel').innerHTML = `<div class="ph"><h2 id="ph" tabindex="-1">${title}</h2>${close ? `<button class="x" data-a="close" aria-label="Закрыть">${cross}</button>` : ''}</div>${html}`;
   $('panel').hidden = false; $('panel').scrollTop = 0; $('ph').focus({ preventScroll: true });
 }
-function closePanel() { stopTimer(); if ($('panel').hidden) return; $('panel').hidden = true; $('panel').innerHTML = ''; if (st) draw(); back?.isConnected && back.focus({ preventScroll: true }); }
+function closePanel() { stopTimer(); clearTimeout(later); if ($('panel').hidden) return; $('panel').hidden = true; $('panel').innerHTML = ''; if (st) draw(); back?.isConnected && back.focus({ preventScroll: true }); }
 
-let openH = null;
+let openH = null, later = 0;
 function openTask(h, keep) {
-  const d = cur(), t = d.t.find(x => x.h === h); if (!t) return closePanel(); openH = h;
-  const [a, b] = text(t, d), v = d.m[h] || 0, top = $('panel').scrollTop; let c = `<p class="lead">${esc(b)}</p>`;
+  clearTimeout(later); const d = cur(), t = d.t.find(x => x.h === h); if (!t) return closePanel(); openH = h;
+  const [a, b] = text(t, d), v = d.m[h] || 0, top = $('panel').scrollTop, g = E.target(t), foc = keep && document.activeElement?.dataset.f; let c = `<p class="lead">${esc(h === 'water' ? 'запишите, сколько выпито на самом деле' : b)}</p>`;
+  if (g) c += amountCard(h, E.amount(d, t), g, v); else if (t.ex) c += `<div class="bar" style="margin:0 0 6px"><i style="transform:scaleX(${v})"></i></div><p class="note" style="margin:0 0 14px">${v === 1 ? 'Сделано полностью' : v ? `Сделано ${pct(v)}, опыт уже засчитан` : 'Запишите, сколько получилось. Опыт засчитается и за часть.'}</p>`;
   if (t.ex) {
-    c += t.ex.map((e, i) => exCard(e, i, d.ex?.[h + i])).join('');
+    c += t.ex.map((e, i) => exCard(e, i, E.exDone(d, t, i))).join('');
     if (t.test) c += '<div class="card"><b>Контрольный замер</b><p>В последнем подходе отжиманий посчитайте, сколько выходит чисто, и остановитесь за 1–2 повтора до отказа или при любой боли.</p></div>';
   } else if (h === 'cardio' && !t.walk) c += `<ul class="chg"><li><span>Шаг для разминки</span><b>${t.warm} мин</b></li>${rounds(t)}<li><span>Шаг в конце</span><b>${t.cool} мин</b></li></ul><p class="note">Темп такой, чтобы можно было говорить фразами. Если тяжело, перейдите на шаг и продолжайте.</p>`;
   else if (h === 'cardio') c += '<div class="card"><p>Можно разделить на две прогулки. Удобная обувь, ровный темп.</p></div>';
-  else if (h === 'water') c += `<div class="nums"><div><b>${num(d.q || 0)}</b>выпито, л</div><div><b>${num(t.l)}</b>норма, л</div></div><div class="two"><button class="btn" data-a="sip" data-l=".25">+250 мл</button><button class="btn q" data-a="sip" data-l="-.25">−250 мл</button></div><p class="note">Пейте в течение дня, не всё сразу. В жару и после бега нужно больше.</p>`;
+  else if (h === 'water') c += `<p class="note">Пейте в течение дня, не всё сразу. В жару и после бега нужно больше.</p>`;
   else if (h === 'food') c += foodCard(t);
   else if (h === 'sleep') c += '<div class="card"><p>Важнее одинаковое время каждый день, включая выходные. Если легли поздно, встаньте не позже чем на 30 минут от цели: это засчитается как минимум.</p></div>';
   else if (h === 'learning') c += '<div class="card"><p>Телефон в другую комнату, таймер на стол. Считается всё, что двигает вас вперёд: книга, курс, язык.</p></div>';
   else c += '<div class="card"><p>Просмотрите задачи дня и отметьте сделанное. Можно одной фразой ответить себе, что сегодня получилось.</p></div>';
   c += '<div style="height:8px"></div>';
-  if (h !== 'water') c += `<button class="btn" data-a="set" data-v="1" aria-pressed="${v === 1}">${v === 1 ? 'Сделано полностью' : 'Отметить полностью'}</button>`;
-  if (v < 1) c += `<button class="btn q" data-a="set" data-v=".5" aria-pressed="${v === .5}">Минимум: ${esc(minText(t))}</button>`;
+  c += `<button class="btn" data-a="set" data-v="1" aria-pressed="${v === 1}">${v === 1 ? 'Сделано полностью' : 'Отметить полностью'}</button>`;
+  if (v < 1 && !g && !t.ex) c += `<button class="btn q" data-a="set" data-v=".5" aria-pressed="${v === .5}">Минимум: ${esc(minText(t))}</button>`;
   if (v) c += '<button class="btn q" data-a="set" data-v="0">Снять отметку</button>';
   if (C.BODY.includes(h) || h === 'warmup') c += `<div class="two" style="margin-top:20px"><button class="btn q" data-a="pain" aria-pressed="${!!d.pain}">Болит</button><button class="btn q" data-a="hard" aria-pressed="${!!d.hard}">Было тяжело</button></div>${d.pain ? '<p class="note">Упражнение, от которого больно, сегодня пропустите. Отжимания стали легче, на следующей неделе нагрузка не вырастет. Если боль усиливается или не проходит две недели, покажитесь врачу.</p>' : d.hard ? '<p class="note">Запомнили: на следующей неделе нагрузка не вырастет.</p>' : ''}`;
-  panel(esc(a), c); if (keep) $('panel').scrollTop = top;
+  panel(esc(a), c); if (keep) { $('panel').scrollTop = top; if (foc) $('panel').querySelector(`[data-f="${foc}"]`)?.focus({ preventScroll: true }); }
 }
+// Поле «сколько сделано»: минус, число, плюс
+const stepper = (f, v, step, act, label) => `<div class="stp"><button data-a="${act}" data-d="${-step}" data-f="${f}-" aria-label="Меньше"${v > 0 ? '' : ' aria-disabled="true"'}>−</button><input type="text" inputmode="decimal" value="${num(v)}" data-n="${act}" data-f="${f}" aria-label="${label}"><button data-a="${act}" data-d="${step}" data-f="${f}+" aria-label="Больше">+</button></div>`;
+const amountCard = (h, a, g, v) => `<section class="card amt"><b>Сколько сделано</b>${stepper('amt', a, STEP[h], 'amt', 'Сделано, ' + UNIT[h])}<p>из ${num(g)} ${UNIT[h]}${a > g ? '. Больше нормы, здорово' : v && v < 1 ? `, это ${pct(v)}` : ''}</p><div class="bar"><i style="transform:scaleX(${v})"></i></div>${h === 'food' ? '' : `<div class="two">${CHIPS[h].map(c => `<button class="btn q" data-a="amt" data-d="${c}" data-f="c${c}">+${h === 'water' ? c * 1000 + ' мл' : c + ' мин'}</button>`).join('')}</div>`}</section>`;
 const rounds = t => { const g = []; for (let i = 0; i < t.iv.length; i += 2) { const r = t.iv[i][1], w = t.iv[i + 1]?.[1], l = g.at(-1); if (l && l.r === r && (l.w === w || !w)) l.n++; else g.push({ r, w, n: 1 }); } return g.map(x => `<li><span>${x.n > 1 ? x.n + ' × ' : ''}бег${x.w ? ', потом шаг' : ''}</span><b>${num(x.r)}${x.w ? ' + ' + num(x.w) : ''} мин</b></li>`).join(''); };
-function exCard(e, i, on) {
-  const x = EX[e[0]], kg = st.profile.dumbbell, side = e[4] ? ' на каждую сторону' : x.each ? ' на каждую ногу' : '';
-  return `<section class="ex ${on ? 'done' : ''}"><div class="top"><div><h3>${x.name}</h3><p>${setText(e)}</p></div><button class="ck" data-a="ex" data-i="${i}" aria-pressed="${!!on}" aria-label="Сделано: ${x.name}"><span>${tick}</span></button></div>${side || x.load ? `<p class="note" style="margin:0">${[side.trim(), x.load ? (x.load === 2 ? `две гантели по ${num(kg)} кг` : `гантель ${num(kg)} кг`) : ''].filter(Boolean).join(', ')}</p>` : ''}
+function exCard(e, i, n) {
+  const all = E.exTotal(e), on = n >= all, hold = e[3] === 'h', x = EX[e[0]], kg = st.profile.dumbbell, side = e[4] ? ' на каждую сторону' : x.each ? ' на каждую ногу' : '';
+  return `<section class="ex ${on ? 'done' : ''}"><div class="top"><div><h3>${x.name}</h3><p>${setText(e)}</p>${x.muscles ? `<small>${x.muscles}</small>` : ''}</div><button class="ck" data-a="ex" data-i="${i}" aria-pressed="${!!on}" aria-label="Сделано: ${x.name}"><span>${tick}</span></button></div>${side || x.load ? `<p class="note" style="margin:0">${[side.trim(), x.load ? (x.load === 2 ? `две гантели по ${num(kg)} кг` : `гантель ${num(kg)} кг`) : ''].filter(Boolean).join(', ')}</p>` : ''}
 ${x.img.length ? `<div class="pics">${x.img.map((f, n) => `<figure><img src="img/ex/${f}" alt="${x.name}, ${x.cap?.[n] || (n ? 'нижняя или конечная точка' : 'начало')}" loading="lazy">${x.cap ? `<figcaption>${x.cap[n]}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
-${e[3] === 'h' ? `<button class="btn q tm" data-a="timer" data-s="${e[2]}"><i></i><span>Засечь ${e[2]} секунд</span></button>` : ''}<details><summary>Как делать</summary><ul>${x.how.map(s => `<li>${s}</li>`).join('')}</ul></details></section>`;
+<div class="did" data-i="${i}">${stepper('ex' + i, n, 1, 'rep', 'Сделано: ' + x.name)}<span>из ${all} ${hold ? pl(all, 'подхода', 'подходов', 'подходов') : ''}</span>${!hold && e[1] > 1 ? `<button class="chip" data-a="rep" data-d="${e[2]}" data-f="s${i}" aria-label="Добавить подход, ${e[2]}">+ подход</button>` : ''}</div>
+${hold ? `<button class="btn q tm" data-a="timer" data-s="${e[2]}"><i></i><span>Засечь ${e[2]} секунд</span></button>` : ''}<details><summary>Как делать</summary><ul>${x.how.map(s => `<li>${s}</li>`).join('')}</ul></details></section>`;
 }
 const MEAL = { breakfast: 'Завтрак', main_1: 'Обед', main_2: 'Ужин', snack: 'Перекус' };
 function foodCard(t) {
@@ -218,7 +233,7 @@ function norm(h, w) {
   if (h === 'learning') return w + 1 >= C.LEARNING_FROM_WEEK ? E.learningFor(r) + ' мин' : '';
   if (h === 'food') return C.FOOD[E.foodFor(r)][0].toLowerCase();
   if (h === 'cardio') { const t = E.cardioFor(r, light, true); return t.walk ? `ходьба ${t.walk} мин` : `бег ${num(runMin(t))} мин`; }
-  const e = E.strengthFor(st, r, light).find(isPush); return e ? `${EX[e[0]].name.toLowerCase()} ${setText(e)}` : 'без отжиманий';
+  const e = E.strengthFor(st, r, light, st.p, st.weeks[w].steps.push).find(isPush); return e ? `${EX[e[0]].name.toLowerCase()} ${setText(e)}` : 'без отжиманий';
 }
 function weekPanel() {
   const w = E.weekOf(P()) - 1; if (w < 0) return measurePanel(); const x = R.weeks[w] || { hits: 0 }, camp = E.isCamp(w), win = x.hits >= C.XP.bossHits, sw = E.seasonWeek(w), light = E.isLight(w + 1);
@@ -226,8 +241,8 @@ function weekPanel() {
   let c = sw === 12 ? `<div class="card"><b>Вершина ${Math.floor(w / 12) + 1} пройдена</b><p>Двенадцать недель позади. Время для настоящей награды: выберите её себе сами. Впереди следующая гора, норма продолжится с того места, где вы сейчас.</p></div>` : '';
   c += `<div class="card"><b>${camp ? (win ? 'Привал удался, +50' : 'Привал закончен') : win ? `${A.weekName(w)}: победа, +50` : `${A.weekName(w)} пока держит тропу`}</b><p>${win ? (camp ? 'Лёгкая неделя пройдена, силы восстановлены.' : C.BOSSES[E.bossIndex(w)][1]) : 'Для победы нужно пять засчитанных дней. На новой неделе будет новый шанс.'}</p></div>
 <div class="nums"><div><b>${x.hits}</b>${pl(x.hits, 'засчитанный день', 'засчитанных дня', 'засчитанных дней')}</div><div><b>${xp}</b>опыта</div><div><b>${R.streak}</b>серия</div></div><h3 class="big">Норма на неделю ${E.seasonWeek(w + 1)}</h3>${light ? '<p class="note" style="margin:6px 0">Лёгкая неделя: тренировки короче, тело отдыхает.</p>' : ''}<ul class="chg">`;
-  for (const h of ['sleep', 'water', 'strength', 'cardio', 'food', 'learning']) if (st.habits.includes(h)) { const a = norm(h, w), b = norm(h, w + 1); if (b) c += `<li><span>${C.HABITS[h].name}</span><b>${a && a !== b ? `${a} → ${b}` : `${b}`}</b></li>`; }
-  c += `</ul><p class="note" style="margin:10px 0 18px">Норма растёт, если за неделю сделано от 80%. От 50% она стоит на месте, меньше становится легче.</p>${measureForm((w + 1) % 2 === 0)}${(w + 1) % 4 === 0 ? '<p class="note">Раз в четыре недели полезно сделать фото при том же свете. Храните его в галерее телефона.</p>' : ''}<button class="btn" data-a="saveweek">Продолжить</button>`;
+  for (const h of ['sleep', 'water', 'strength', 'cardio', 'food', 'learning']) if (st.habits.includes(h)) { const a = norm(h, w), b = norm(h, w + 1), sc = E.weekScore(st, h, [w]); if (b) c += `<li><span>${C.HABITS[h].name}${sc == null ? '' : `<small>сделано ${Math.round(sc * 100)}%</small>`}</span><b>${a && a !== b ? `${a} → ${b}` : `${b}`}</b></li>`; }
+  c += `</ul><p class="note" style="margin:10px 0 18px">Норма растёт, если за неделю сделано от 80%. Если выходит заметно меньше, она опускается до того, что получается на самом деле.</p>${measureForm((w + 1) % 2 === 0)}${(w + 1) % 4 === 0 ? '<p class="note">Раз в четыре недели полезно сделать фото при том же свете. Храните его в галерее телефона.</p>' : ''}<button class="btn" data-a="saveweek">Продолжить</button>`;
   panel(`Неделя ${sw} позади`, c, false);
 }
 const measureForm = waist => `<fieldset><legend>Замеры</legend><div class="fl"><label for="mw">Вес, кг<small>утром, можно пропустить</small></label><input id="mw" type="number" inputmode="decimal" step="0.1" min="30" max="300"></div>${waist ? '<div class="fl"><label for="mt2">Талия, см<small>раз в две недели</small></label><input id="mt2" type="number" inputmode="decimal" step="0.5" min="40" max="250"></div>' : ''}</fieldset>`;
@@ -283,7 +298,7 @@ const about = () => panel('О сайте', `<p class="lead">Личный тре�
 function runDemo(N) {
   const start = E.addDays(today, 1 - N); let q = 9; const r = () => (q = q * 16807 % 2147483647) / 2147483647;
   st = E.newState({ height: 180, weight: 80, age: 30, goal: 'fit', pushups: 5, dumbbell: 10, shoulder: false, wake: '08:30', wakeGoal: '07:00', water: 1 }, start); demo = N;
-  for (let i = 0; i < N; i++) { const k = E.addDays(start, i); E.advance(st, k); if (i === N - 1) { E.mark(st, k, 'sleep', 1, k); st.days[k].q = .5; E.mark(st, k, 'water', .5, k); } else if (r() > .07) for (const t of st.days[k].t) { const z = r(); if (z > .05) E.mark(st, k, t.h, z > .15 ? 1 : .5, k); } if (i % 7 === 0) st.measures.push({ d: k, w: Math.round((80 - i * .04 + r() * .6) * 10) / 10 }); }
+  for (let i = 0; i < N; i++) { const k = E.addDays(start, i); E.advance(st, k); if (i === N - 1) { E.mark(st, k, 'sleep', 1, k); E.setAmount(st, k, 'water', 1, k); E.setAmount(st, k, 'learning', 5, k); } else if (r() > .07) for (const t of st.days[k].t) { const z = r(); if (z > .05) E.mark(st, k, t.h, z > .15 ? 1 : .5, k); } if (i % 7 === 0) st.measures.push({ d: k, w: Math.round((80 - i * .04 + r() * .6) * 10) / 10 }); }
   R = E.compute(st, today); st.seen = { ...st.seen, rank: R.rank, star: R.stars, week: E.weekOf(N) }; day = today; $('panel').hidden = true; $('panel').innerHTML = ''; show('today');
 }
 
@@ -291,14 +306,11 @@ function runDemo(N) {
 const act = {
   day: e => { day = e.dataset.k; draw(); },
   open: e => openTask(e.dataset.h),
-  tick: e => { const h = e.dataset.h, d = cur(), t = d.t.find(x => x.h === h); if (h === 'water') return sip(d.m.water === 1 ? -99 : .25, e); change(h, d.m[h] ? 0 : 1, e); if (!d.m[h] && d.ex) { for (const k in d.ex) if (k.startsWith(h)) delete d.ex[k]; commit(); } return t; },
-  sip: e => { sip(+e.dataset.l); if (!$('panel').hidden) openTask('water', true); },
-  set: e => { const v = +e.dataset.v, d = cur(); if (openH === 'water' && !v) d.q = 0; if (!v && d.ex) for (const k in d.ex) if (k.startsWith(openH)) delete d.ex[k]; if (openH === 'water' && v) d.q = Math.max(d.q || 0, .25); change(openH, v); v ? closePanel() : openTask(openH, true); },
-  ex: e => {
-    const d = cur(), t = d.t.find(x => x.h === openH), k = openH + e.dataset.i; d.ex ??= {}; if (d.ex[k]) delete d.ex[k]; else d.ex[k] = 1;
-    const n = t.ex.filter((_, i) => d.ex[openH + i]).length, push = t.ex.some((x, i) => d.ex[openH + i] && (openH === 'warmup' || isPush(x))), v = n === t.ex.length ? 1 : push ? .5 : 0;
-    if ((d.m[openH] || 0) !== v) change(openH, v); else commit(); if (v === 1) closePanel(); else openTask(openH, true);
-  },
+  tick: e => { const h = e.dataset.h, d = cur(), t = d.t.find(x => x.h === h); if (h === 'water' && d.m.water !== 1) put(h, E.amount(d, t) + .25, e); else change(h, d.m[h] === 1 ? 0 : 1, e); },
+  amt: e => { const d = cur(); put(openH, E.amount(d, d.t.find(x => x.h === openH)) + +e.dataset.d); openTask(openH, true); },
+  rep: e => { const i = +e.closest('.did').dataset.i, d = cur(); putRep(i, E.exDone(d, d.t.find(x => x.h === openH), i) + +e.dataset.d); },
+  set: e => { const v = +e.dataset.v; change(openH, v); v ? closePanel() : openTask(openH, true); },
+  ex: e => { const d = cur(), t = d.t.find(x => x.h === openH), i = +e.dataset.i, all = E.exTotal(t.ex[i]); putRep(i, E.exDone(d, t, i) >= all ? 0 : all); },
   pain: () => { const d = cur(); E.setPain(st, day, !d.pain); commit(); openTask(openH, true); },
   hard: () => { const d = cur(); if (d.hard) delete d.hard; else d.hard = true; commit(); openTask(openH, true); },
   timer: e => timer(e),
@@ -317,7 +329,9 @@ const act = {
   demo: e => runDemo(+e.dataset.n),
   leave: () => { demo = 0; location.hash = ''; st = S.load(); if (st) { sync(); show('today'); } else welcome(); },
 };
-function sip(l) { const d = cur(), t = d.t.find(x => x.h === 'water'); d.q = Math.max(0, Math.min(t.l, (d.q || 0) + l)); const v = d.q >= t.l ? 1 : d.q > 0 ? .5 : 0; if (v !== (d.m.water || 0)) change('water', v, true); else commit(); }
+const put = (h, v, el) => change(h, 0, el, () => E.setAmount(st, day, h, v, today));
+function putRep(i, v, show = afterRep) { const was = cur().m[openH]; change(openH, 0, null, () => E.setReps(st, day, openH, i, v, today)); show(was); }
+function afterRep(was) { if (cur().m[openH] === 1 && was !== 1) closePanel(); else openTask(openH, true); }
 
 const file = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
 file.onchange = async () => {
@@ -329,14 +343,18 @@ file.onchange = async () => {
 };
 app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act[b.dataset.a]?.(b); });
 app.addEventListener('submit', e => e.target.id === 'wf' && begin(e));
+app.addEventListener('focusin', e => e.target.dataset.n && e.target.select());
 app.addEventListener('change', e => {
-  const x = e.target, k = x.dataset.s; if (!k) return;
+  const x = e.target, k = x.dataset.s;
+  if (x.dataset.n) { const v = parseFloat(x.value.replace(',', '.')); if (!(v >= 0)) return openTask(openH, true); // перерисовка чуть позже, чтобы не пропало нажатие на соседнюю кнопку
+    if (x.dataset.n === 'amt') { put(openH, v); later = setTimeout(() => openTask(openH, true), 300); } else putRep(+x.closest('.did').dataset.i, v, was => { later = setTimeout(() => afterRep(was), 300); }); return; }
+  if (!k) return;
   if (k === 'h') { const left = st.habits.filter(h => h !== x.dataset.h); if (!x.checked && left.length < 3) { x.checked = true; return toast('Оставьте хотя бы три привычки'); } st.habits = x.checked ? [...left, x.dataset.h] : left; }
   else if (k === 'dumbbell') st.profile.dumbbell = Math.min(60, Math.max(0, parseFloat(x.value) || 0));
   else if (k === 'shoulder') st.profile.shoulder = x.checked; else if (k === 'wakeGoal') { if (x.value) st.profile.wakeGoal = x.value; } else st.settings[k] = x.checked;
   if (k !== 'sound') E.refresh(st, today); commit(); if (k === 'sound') chime();
 });
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('fin').classList.contains('on')) act.fin(); else if (st && $('panel').querySelector('.x')) closePanel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.n) return e.target.blur(); if (e.key !== 'Escape') return; if ($('fin').classList.contains('on')) act.fin(); else if (st && $('panel').querySelector('.x')) closePanel(); });
 function show(v) {
   view = v; document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === v));
   document.querySelectorAll('nav button').forEach(x => { x.classList.toggle('on', x.dataset.v === v); x.setAttribute('aria-current', x.dataset.v === v ? 'page' : 'false'); });

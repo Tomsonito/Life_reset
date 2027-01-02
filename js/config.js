@@ -10,7 +10,9 @@ export const RANKS = [['Новичок', 1], ['Ученик', 5], ['Боец', 1
 export const STAR_FROM = 75, STAR_EVERY = 25;
 export const SHIELDS_PER_WEEK = 2;
 
-export const GROW = { up: 0.8, hold: 0.5 };
+// up: норма растёт, hold: стоит. Если в дни с записью сделано меньше fit, норма опускается до того, что получается.
+export const GROW = { up: 0.8, hold: 0.5, fit: 0.6 };
+export const FIT = ['water', 'cardio', 'learning'];
 export const BREAK_SAME = 7, BREAK_BACK = 28; // дней перерыва
 
 export const HABITS = {
@@ -28,6 +30,8 @@ export const CHOOSABLE = ['sleep', 'water', 'strength', 'cardio', 'food', 'learn
 export const BODY = ['strength', 'cardio'];
 
 export const CAPS = { water: 2, learning: 45, longRun: 60, otherRun: 45, plank: 60, sleepHours: 8 };
+export const FLOORS = { water: 0.5, learning: 5, pushLadder: -3 };
+export const MEALS = 3; // приёмов пищи с белком, когда питание считается по приёмам
 export const LEARNING = [10, 10, 10, 15, 15, 20, 25, 25, 25]; // минуты по ступеням, дальше +5 за 3 ступени
 export const LEARNING_FROM_WEEK = 3;
 

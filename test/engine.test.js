@@ -105,3 +105,40 @@ test('три года со случайными пропусками: ничег
   const t = run(s, 1095, (k, i) => { if (R() < .02) E.setPain(s, k, true); const q = R(); if (i % 200 > 185) return; if (q > .15) s.days[k].t.forEach(x => { const z = R(); if (z > .2) E.mark(s, k, x.h, z > .4 ? 1 : .5, k); }); if (s.needTest) E.applyTest(s, 5, k); if (i % 30 === 0) { const r = E.compute(s, k); assert.ok(r.xp >= xp); xp = r.xp; } });
   const r = E.compute(s, t); console.log('ур.', r.level, 'серия', r.streak, 'лучшая', r.best, 'дней', r.count, r.quality, r.badges, E.steps(s)); assert.ok(r.level > 20);
 });
+
+const T = (s, k, h) => s.days[k].t.find(t => t.h === h);
+test('часть засчитывается: литр из двух это половина, пять повторов из двенадцати меньше половины', () => {
+  const s = mk({ water: 2 }); E.advance(s, S0); E.setAmount(s, S0, 'water', 1, S0); assert.equal(s.days[S0].m.water, .5);
+  const n = s.days[S0].t.length; assert.equal(E.compute(s, S0).xp, Math.round(100 / n / 2));
+  const t = T(s, S0, 'strength'), i = t.ex.findIndex(E.isPush); E.setReps(s, S0, 'strength', i, 5, S0);
+  assert.ok(Math.abs(s.days[S0].m.strength - 5 / 12 / t.ex.length) < 1e-9); assert.equal(E.exDone(s.days[S0], t, i), 5);
+  E.setAmount(s, S0, 'water', 3, S0); assert.equal(s.days[S0].m.water, 1); assert.equal(E.amount(s.days[S0], T(s, S0, 'water')), 3);
+  E.setAmount(s, S0, 'water', 0, S0); assert.ok(!('water' in s.days[S0].m));
+  t.ex.forEach((e, j) => E.setReps(s, S0, 'strength', j, E.exTotal(e), S0)); assert.equal(s.days[S0].m.strength, 1);
+});
+test('норма опускается до того, что получается: 1 литр из 2 даёт 1,25', () => {
+  const s = mk({ water: 2 }); run(s, 7, k => { all(s, k); E.setAmount(s, k, 'water', 1, k); }); E.advance(s, E.addDays(S0, 7));
+  assert.equal(T(s, E.addDays(S0, 7), 'water').l, 1.25);
+  run(s, 15, k => { all(s, k); E.setAmount(s, k, 'water', 1.25, k); }, 8); assert.equal(E.waterFor(s, E.steps(s).water), 1.5);
+});
+test('отжимания опускаются отдельно, остальная силовая растёт', () => {
+  const s = mk(), push = k => T(s, k, 'strength').ex.find(E.isPush);
+  const half = k => { all(s, k); const t = T(s, k, 'strength'); if (t) t.ex.forEach((e, i) => E.setReps(s, k, 'strength', i, E.isPush(e) ? Math.round(E.exTotal(e) * .45) : E.exTotal(e), k)); };
+  run(s, 7, half); E.advance(s, E.addDays(S0, 7)); assert.equal(E.steps(s).strength, 1); assert.deepEqual(push(E.addDays(S0, 7)), ['incline', 2, 5]);
+  run(s, 56, half, 7); assert.deepEqual(push(E.addDays(S0, 49)), ['incline', 2, 3]); assert.ok(E.steps(s).strength >= 5);
+  run(s, 64, k => all(s, k), 56); assert.ok(E.pushLevel(s, E.steps(s)) >= -2);
+});
+test('пропуски без записей не считаются слабостью: действует прежнее правило', () => {
+  const s = mk({ water: 1 }); run(s, 8, k => all(s, k)); run(s, 14, (k, i) => { if (i % 3 === 0) all(s, k); else E.mark(s, k, 'review', 1, k); }, 8);
+  E.advance(s, E.addDays(S0, 14)); assert.equal(E.steps(s).water, 0);
+});
+test('отметки первой версии сайта читаются', () => {
+  const s = mk(); E.advance(s, S0); const d = s.days[S0], t = T(s, S0, 'strength'); d.m = { water: .5, strength: .5 }; d.q = .25; d.ex = { strength1: 1 };
+  assert.equal(E.amount(d, T(s, S0, 'water')), .25); assert.equal(E.exDone(d, t, 1), E.exTotal(t.ex[1])); assert.equal(E.exDone(d, t, 0), 0);
+  E.setReps(s, S0, 'strength', 0, 5, S0); assert.ok(Math.abs(d.m.strength - 2 / 7) < 1e-9); assert.ok(E.compute(s, S0).xp > 0);
+  for (const w of s.weeks) delete w.steps.push; run(s, 15, k => all(s, k), 1); assert.ok(E.steps(s).strength >= 1);
+});
+test('боль посреди тренировки сохраняет сделанное', () => {
+  const s = mk(); run(s, 29, (k, i) => i < 28 && all(s, k)); const k = E.addDays(S0, 28), t = T(s, k, 'strength'); E.setReps(s, k, 'strength', 0, 5, k); E.setReps(s, k, 'strength', 1, 3, k);
+  E.setPain(s, k, true); assert.equal(s.days[k].r['strength:incline'], 3); assert.ok(s.days[k].m.strength > 0); E.setPain(s, k, false); assert.ok(s.days[k].m.strength <= 1);
+});
