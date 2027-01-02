@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import * as A from './art.js';
 import * as S from './store.js';
 import { EX } from './exercises.js';
+import * as G from './stretch.js';
 
 const $ = i => document.getElementById(i), app = $('app');
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -76,7 +77,7 @@ function drawToday(p) {
     const y = E.addDays(today, -1);
     if (st.days[y] && (day === y || !E.full(st.days[y]))) h += `<div class="seg"><button data-a="day" data-k="${y}" class="${day === y ? 'on' : ''}" aria-pressed="${day === y}">Вчера</button><button data-a="day" data-k="${today}" class="${day === today ? 'on' : ''}" aria-pressed="${day === today}">Сегодня</button></div>`;
     h += d ? d.t.map(t => row(t, d)).join('') : '';
-    h += `<p class="note">День ${p}, неделя ${E.seasonWeek(w)} из 12. Записывайте, сколько вышло на самом деле: часть тоже приносит опыт. Чтобы день был засчитан, начните хотя бы половину задач.</p>`;
+    h += `<p class="note">День ${p}, неделя ${E.seasonWeek(w)} из 12. Записывайте, сколько вышло на самом деле: часть тоже приносит опыт. Чтобы день был засчитан, начните хотя бы половину задач.</p><button class="btn q" style="margin-top:14px" data-a="guide">Растяжка и техника упражнений</button>`;
   }
   $('sheet').innerHTML = h;
 }
@@ -161,6 +162,7 @@ function openTask(h, keep) {
   clearTimeout(later); const d = cur(), t = d.t.find(x => x.h === h); if (!t) return closePanel(); openH = h;
   const [a, b] = text(t, d), v = d.m[h] || 0, top = $('panel').scrollTop, g = E.target(t), foc = keep && document.activeElement?.dataset.f; let c = `<p class="lead">${esc(h === 'water' ? 'запишите, сколько выпито на самом деле' : b)}</p>`;
   if (g) c += amountCard(h, E.amount(d, t), g, v); else if (t.ex) c += `<div class="bar" style="margin:0 0 6px"><i style="transform:scaleX(${v})"></i></div><p class="note" style="margin:0 0 14px">${v === 1 ? 'Сделано полностью' : v ? `Сделано ${pct(v)}, опыт уже засчитан` : 'Запишите, сколько получилось. Опыт засчитается и за часть.'}</p>`;
+  c += G.before(t);
   if (t.ex) {
     c += t.ex.map((e, i) => exCard(e, i, E.exDone(d, t, i))).join('');
     if (t.test) c += '<div class="card"><b>Контрольный замер</b><p>В последнем подходе отжиманий посчитайте, сколько выходит чисто, и остановитесь за 1–2 повтора до отказа или при любой боли.</p></div>';
@@ -171,7 +173,7 @@ function openTask(h, keep) {
   else if (h === 'sleep') c += '<div class="card"><p>Важнее одинаковое время каждый день, включая выходные. Если легли поздно, встаньте не позже чем на 30 минут от цели: это засчитается как минимум.</p></div>';
   else if (h === 'learning') c += '<div class="card"><p>Телефон в другую комнату, таймер на стол. Считается всё, что двигает вас вперёд: книга, курс, язык.</p></div>';
   else c += '<div class="card"><p>Просмотрите задачи дня и отметьте сделанное. Можно одной фразой ответить себе, что сегодня получилось.</p></div>';
-  c += '<div style="height:8px"></div>';
+  c += G.after(t) + '<div style="height:8px"></div>';
   c += `<button class="btn" data-a="set" data-v="1" aria-pressed="${v === 1}">${v === 1 ? 'Сделано полностью' : 'Отметить полностью'}</button>`;
   if (v < 1 && !g && !t.ex) c += `<button class="btn q" data-a="set" data-v=".5" aria-pressed="${v === .5}">Минимум: ${esc(minText(t))}</button>`;
   if (v) c += '<button class="btn q" data-a="set" data-v="0">Снять отметку</button>';
@@ -187,7 +189,7 @@ function exCard(e, i, n) {
   return `<section class="ex ${on ? 'done' : ''}"><div class="top"><div><h3>${x.name}</h3><p>${setText(e)}</p>${x.muscles ? `<small>${x.muscles}</small>` : ''}</div><button class="ck" data-a="ex" data-i="${i}" aria-pressed="${!!on}" aria-label="Сделано: ${x.name}"><span>${tick}</span></button></div>${side || x.load ? `<p class="note" style="margin:0">${[side.trim(), x.load ? (x.load === 2 ? `две гантели по ${num(kg)} кг` : `гантель ${num(kg)} кг`) : ''].filter(Boolean).join(', ')}</p>` : ''}
 ${x.img.length ? `<div class="pics">${x.img.map((f, n) => `<figure><img src="img/ex/${f}" alt="${x.name}, ${x.cap?.[n] || (n ? 'нижняя или конечная точка' : 'начало')}" loading="lazy">${x.cap ? `<figcaption>${x.cap[n]}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
 <div class="did" data-i="${i}">${stepper('ex' + i, n, 1, 'rep', 'Сделано: ' + x.name)}<span>из ${all} ${hold ? pl(all, 'подхода', 'подходов', 'подходов') : ''}</span>${!hold && e[1] > 1 ? `<button class="chip" data-a="rep" data-d="${e[2]}" data-f="s${i}" aria-label="Добавить подход, ${e[2]}">+ подход</button>` : ''}</div>
-${hold ? `<button class="btn q tm" data-a="timer" data-s="${e[2]}"><i></i><span>Засечь ${e[2]} секунд</span></button>` : ''}<details><summary>Как делать</summary><ul>${x.how.map(s => `<li>${s}</li>`).join('')}</ul></details></section>`;
+${hold ? `<button class="btn q tm" data-a="timer" data-s="${e[2]}"><i></i><span>Засечь ${e[2]} секунд</span></button>` : ''}<details ${G.keep('how-' + i)}><summary>Как делать: техника и мышцы</summary><ul>${x.how.map(s => `<li>${s}</li>`).join('')}</ul>${G.extra(e[0], 'ex' + i)}</details></section>`;
 }
 const MEAL = { breakfast: 'Завтрак', main_1: 'Обед', main_2: 'Ужин', snack: 'Перекус' };
 function foodCard(t) {
@@ -291,6 +293,7 @@ function settings() {
 const about = () => panel('О сайте', `<p class="lead">Личный трекер привычек. Без рекламы, сервера и сбора данных: всё хранится в вашем браузере.</p>
 <div class="card"><b>Герой</b><p>Пять фигур нарисовал владелец сайта.</p></div>
 <div class="card"><b>Рисунки упражнений</b><p>Workout Guide, Bryl Lim, на основе Everkinetic: <a href="https://github.com/bryllim/workout-guide">github.com/bryllim/workout-guide</a></p><p>Open Exercise Art, Alex Mollard: <a href="https://github.com/AlexMollard/Open-Exercise-Art">github.com/AlexMollard/Open-Exercise-Art</a></p><p>Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru">CC BY-SA 4.0</a>. Файлы сжаты, у части изменён цвет линий.</p></div>
+<div class="card"><b>Карта мышц</b><p>react-native-body-highlighter, ELABBASSI Hicham, лицензия MIT.</p></div>
 <div class="card"><b>Шрифты</b><p>Golos Text и Sofia Sans Extra Condensed, лицензия SIL Open Font License 1.1.</p></div>
 <div class="card"><b>Здоровье</b><p>Сайт не заменяет врача. При боли остановитесь, при сильной или долгой боли обратитесь за помощью.</p></div>`);
 
@@ -314,8 +317,9 @@ const act = {
   pain: () => { const d = cur(); E.setPain(st, day, !d.pain); commit(); openTask(openH, true); },
   hard: () => { const d = cur(); if (d.hard) delete d.hard; else d.hard = true; commit(); openTask(openH, true); },
   timer: e => timer(e),
+  guide: () => panel('Растяжка и техника', `<div class="lib">${G.library()}</div>`),
   close: () => (st ? closePanel() : welcome()),
-  fin: () => { $('fin').classList.remove('on'); $('fin').innerHTML = ''; if (day === today && E.full(cur())) show('path'); else draw(); },
+  fin: () => { $('fin').classList.remove('on'); $('fin').innerHTML = ''; closePanel(); if (day === today && E.full(cur())) show('path'); else draw(); },
   week: weekPanel, measure: measurePanel, settings, about,
   saveweek: () => { saveMeasure(); st.seen.week = E.weekOf(P()); closePanel(); commit(); },
   retest: () => { const v = parseInt($('re').value, 10); E.applyTest(st, v >= 0 && v <= 200 ? v : 0, today); commit(); toast('Норма пересчитана'); },
@@ -331,7 +335,7 @@ const act = {
 };
 const put = (h, v, el) => change(h, 0, el, () => E.setAmount(st, day, h, v, today));
 function putRep(i, v, show = afterRep) { const was = cur().m[openH]; change(openH, 0, null, () => E.setReps(st, day, openH, i, v, today)); show(was); }
-function afterRep(was) { if (cur().m[openH] === 1 && was !== 1) closePanel(); else openTask(openH, true); }
+function afterRep(was) { if (cur().m[openH] === 1 && was !== 1 && openH !== 'strength') closePanel(); /* после силовой панель остаётся: внизу растяжка */ else openTask(openH, true); }
 
 const file = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
 file.onchange = async () => {

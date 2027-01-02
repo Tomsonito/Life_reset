@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
   let p = await open(); await shot(p, '01-welcome');
   for (const [k, v] of [['fh', 180], ['fw', 82], ['fa', 30], ['fp', 4], ['fd', 10]]) await p.fill('#' + k, String(v));
   await p.click('#wf .btn'); await shot(p, '02-day1');
-  await p.click('[data-a=open][data-h=strength]'); await shot(p, '03-strength'); await p.fill('[data-i="1"] input', '5'); await p.click('[data-f="ex1+"]'); await p.waitForTimeout(500); await p.click('[data-f="ex0+"]'); if (await p.inputValue('[data-i="1"] input') !== '6') errs.push('повторы не записались'); await shot(p, '03b-partial'); await p.click('.tm'); await p.waitForTimeout(3600); await shot(p, '04-timer'); await p.click('[data-a=pain]'); await p.click('.x');
+  await p.click('[data-a=open][data-h=strength]'); await shot(p, '03-strength'); await p.fill('[data-i="1"] input', '5'); await p.click('[data-f="ex1+"]'); await p.waitForTimeout(500); await p.click('[data-f="ex0+"]'); if (await p.inputValue('[data-i="1"] input') !== '6') errs.push('повторы не записались'); await shot(p, '03b-partial'); await p.click('.tm:visible'); await p.waitForTimeout(3600); await shot(p, '04-timer'); await p.click('[data-a=pain]'); await p.click('.x');
   await p.click('[data-a=open][data-h=water]'); await p.fill('[data-f=amt]', '0,5'); await p.keyboard.press('Enter'); await p.waitForTimeout(500); await shot(p, '04b-water'); await p.click('.x'); await shot(p, '04c-today');
   for (const h of ['sleep', 'strength', 'food', 'review']) await p.click(`[data-a=tick][data-h=${h}]`);
   for (let i = 0; i < 2; i++) await p.click('[data-a=tick][data-h=water]'); await shot(p, '05-closed');
